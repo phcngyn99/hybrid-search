@@ -4,7 +4,12 @@ import psycopg2
 import random
 import argparse
 import json
-import time  
+import time
+
+import pandas as pd
+from sklearn.decomposition import PCA
+from sklearn.manifold import TSNE
+import matplotlib.pyplot as plt
 
 model = SentenceTransformer("all-MiniLM-L6-v2")
 fake = Faker()
@@ -19,6 +24,40 @@ conn = psycopg2.connect(
 cur = conn.cursor()
 
 categories = ["car", "bike", "food", "tech", "animal", "tool", "clothing"]
+
+
+def visualize_embeddings(sample_size=1000):
+    """Fetch random sample of embeddings and visualize clusters by category."""
+    print(f"\nFetching up to {sample_size} random records for visualization...")
+    cur.execute(
+        f"SELECT name, category, embedding FROM items ORDER BY random() LIMIT {sample_size};"
+    )
+    rows = cur.fetchall()
+
+    if not rows:
+        print("No records found in database.")
+        return
+
+    names, categories, embeddings = zip(*rows)
+    df = pd.DataFrame(embeddings)
+
+    print("Reducing dimensions (PCA → t-SNE)...")
+    pca = PCA(n_components=min(50, df.shape[1])).fit_transform(df)
+    tsne = TSNE(
+        n_components=2, perplexity=25, random_state=42, init="pca"
+    ).fit_transform(pca)
+
+    # Plot clusters
+    plt.figure(figsize=(10, 8))
+    unique_cats = sorted(set(categories))
+    for cat in unique_cats:
+        idx = [i for i, c in enumerate(categories) if c == cat]
+        plt.scatter(tsne[idx, 0], tsne[idx, 1], label=cat, alpha=0.6, s=30)
+
+    plt.title("t-SNE Visualization of Embeddings by Category")
+    plt.legend()
+    plt.tight_layout()
+    plt.show()
 
 
 def generate_items(n=100):
@@ -69,7 +108,7 @@ def insert(items):
 
 def search(query_text, category_filter=None, limit=3):
     """Search using vector similarity and measure elapsed time."""
-    start_time = time.perf_counter() 
+    start_time = time.perf_counter()
 
     query_emb = model.encode(query_text).tolist()
     vector_str = "[" + ",".join(map(str, query_emb)) + "]"
@@ -110,8 +149,8 @@ def search(query_text, category_filter=None, limit=3):
 
 
 def run_demo():
-    """Insert large dataset and run demo searches with timing."""
-    num_item = 10000
+    """Insert small dataset and run demo searches with timing."""
+    num_item = 100
     items = generate_items(num_item)
     insert(items)
     print(f"\nInserted {num_item} random items into the database for demo.\n")
@@ -141,6 +180,9 @@ if __name__ == "__main__":
         help="Number of random items to insert before searching.",
     )
     parser.add_argument("--demo", action="store_true", help="Run demo searches.")
+    parser.add_argument(
+        "--viz", action="store_true", help="Visualize embeddings in 2D space."
+    )
 
     args = parser.parse_args()
 
@@ -157,7 +199,8 @@ if __name__ == "__main__":
         elif args.query:
             print(f'\nSearch results for query: "{args.query}"')
             search(args.query, category_filter=args.category)
-
+        elif args.viz:
+            visualize_embeddings()
         else:
             parser.print_help()
 

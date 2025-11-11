@@ -21,7 +21,7 @@ x-restart: &restart
   restart: always
 
 services:
-  postgres:
+  db:
     << : [*network, *logging, *restart]
     build:
       context: .
@@ -36,6 +36,11 @@ services:
     volumes:
       - ./docker-entrypoint-initdb.d:/docker-entrypoint-initdb.d:ro
       - pgdata:/var/lib/postgresql
-
+  adminer:
+    << : [*network, *logging, *restart]
+    image: adminer
+    container_name: adminer
+    ports:
+      - "58080:8080"
 volumes:
   pgdata:
