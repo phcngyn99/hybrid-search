@@ -5,7 +5,7 @@ import random
 import argparse
 import json
 import time
-
+import ast 
 import pandas as pd
 from sklearn.decomposition import PCA
 from sklearn.manifold import TSNE
@@ -38,8 +38,11 @@ def visualize_embeddings(sample_size=1000):
         print("No records found in database.")
         return
 
-    names, categories, embeddings = zip(*rows)
+
+    names, categories, embeddings_raw = zip(*rows)
+    embeddings = [ast.literal_eval(e) if isinstance(e, str) else e for e in embeddings_raw]
     df = pd.DataFrame(embeddings)
+
 
     print("Reducing dimensions (PCA → t-SNE)...")
     pca = PCA(n_components=min(50, df.shape[1])).fit_transform(df)
@@ -57,7 +60,8 @@ def visualize_embeddings(sample_size=1000):
     plt.title("t-SNE Visualization of Embeddings by Category")
     plt.legend()
     plt.tight_layout()
-    plt.show()
+    plt.savefig("embeddings_tsne.png", dpi=300)
+    print("Saved visualization as embeddings_tsne.png")
 
 
 def generate_items(n=100):
